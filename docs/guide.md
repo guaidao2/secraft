@@ -389,8 +389,100 @@ $ echo $?          # 0 found, 1 empty, 2 failed
 ```
 
 Arguments come from the signature: type hints pick the argparse type, defaults
-make them optional, `bool` becomes `--flag` / `--no-flag`. `json` and
-`command` are reserved parameter names.
+make them optional, `bool` becomes `--flag` / `--no-flag`, and a `list` hint
+turns the flag into a repeatable one (`--header a --header b`). `json`,
+`command`, `table` and `help` are reserved parameter names.
+
+Two knobs cover the rest of the cases:
+
+```python
+@sec.cli.command(raw=True)        # the command prints its own output
+def dump(url):
+    """Stream a body to stdout."""
+    r = sec.http.get(url)
+    print(r.text)
+    return r                      # raw commands must return a Result
+
+sec.cli.run(default="dump")       # `tool.py https://x` without naming it
+```
+
+`raw=True` is for tools whose output is a byte stream rather than a Result
+(a curl-style client, a file dumper); `run()` then only turns the returned
+Result into an exit code. `default=` makes a one-command tool readable: the
+subcommand name can be omitted, and an explicit registered name still wins.
+
+### A complete one-command tool
+
+A curl-style client, kept short on purpose: the only things it owns are
+argument handling and output, everything else is the library.
+
+```python
+# curl.py
+import json
+import sys
+
+import secraft as sec
+
+
+def _headers(pairs):
+    out = {}
+    for raw in pairs or []:
+        key, sep, value = raw.partition(":")
+        if not sep:
+            raise ValueError(f"bad header {raw!r}, want 'Name: value'")
+        out[key.strip()] = value.strip()
+    return out
+
+
+@sec.cli.command(raw=True)
+def curl(url, method: str = "", header: list = None, data: str = "",
+         json_body: str = "", user: str = "", insecure: bool = False,
+         location: bool = False, include: bool = False, head: bool = False,
+         output: str = "", timeout: float = 10.0, fail: bool = False):
+    """Send one HTTP request and print the reply."""
+    verb = method.upper() or ("HEAD" if head else
+                              ("POST" if (data or json_body) else "GET"))
+    result = sec.http.request(
+        verb, url,
+        headers=_headers(header) or None,
+        json=json.loads(json_body) if json_body else None,
+        data=data or None,
+        verify=not insecure, allow_redirects=location, timeout=timeout)
+    if result.failed:
+        print(f"curl: {result.error}", file=sys.stderr)
+        return result
+    if include or head:
+        print(f"< HTTP {result.status_code} {result.raw.reason}")
+        for key, value in result.raw.headers.items():
+            print(f"< {key}: {value}")
+    if head:
+        return result
+    if output:
+        with open(output, "wb") as handle:
+            handle.write(result.content)
+    else:
+        sys.stdout.flush()          # headers above are print(), body is bytes
+        sys.stdout.buffer.write(result.content)
+        sys.stdout.buffer.flush()
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(sec.cli.run(default="curl"))
+```
+
+```
+$ python curl.py https://example.com
+$ python curl.py https://t/login --method POST --data 'user=a&pass=b'
+$ python curl.py https://t/ --header 'X-Forwarded-For: 127.0.0.1' --header 'A: 1'
+$ python curl.py https://t/ --insecure --include
+$ python curl.py https://t/big.bin --output big.bin
+```
+
+Two details worth copying: `header: list = None` becomes a repeatable flag,
+and `sys.stdout.flush()` before writing bytes — `print()` and
+`sys.stdout.buffer` are separate buffers, so without it the body jumps ahead
+of the headers.
 
 ---
 

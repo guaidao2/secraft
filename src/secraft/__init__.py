@@ -37,7 +37,7 @@ from . import cli, jwt
 from .util import codec, text, wordlist
 from .web import csrf, fuzz, http, raw, serve
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "Result", "Status", "Batch",

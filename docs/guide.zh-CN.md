@@ -355,7 +355,96 @@ $ echo $?          # 0 命中、1 空、2 失败
 ```
 
 参数从签名生成：类型注解决定 argparse 类型，默认值让它可选，`bool` 变成
-`--flag` / `--no-flag`。`json` 和 `command` 是保留参数名。
+`--flag` / `--no-flag`，`list` 注解会把开关变成可重复的（`--header a --header b`）。
+`json`、`command`、`table`、`help` 是保留参数名。
+
+剩下两种情况用两个开关覆盖：
+
+```python
+@sec.cli.command(raw=True)        # 命令自己打印输出
+def dump(url):
+    """把响应正文原样打到 stdout。"""
+    r = sec.http.get(url)
+    print(r.text)
+    return r                      # raw 命令必须返回 Result
+
+sec.cli.run(default="dump")       # `tool.py https://x`，不用写子命令名
+```
+
+`raw=True` 给"输出是字节流而不是 Result"的工具用（curl 风格的客户端、文件下载器），
+`run()` 这时只负责把返回的 Result 转成退出码。`default=` 让单命令工具更好用：
+子命令名可以省略，但显式写出来的已注册名字仍然优先。
+
+### 一个完整的单命令工具
+
+一个 curl 风格的客户端，故意写短：它只负责参数和输出，其余都是库的活。
+
+```python
+# curl.py
+import json
+import sys
+
+import secraft as sec
+
+
+def _headers(pairs):
+    out = {}
+    for raw in pairs or []:
+        key, sep, value = raw.partition(":")
+        if not sep:
+            raise ValueError(f"bad header {raw!r}, want 'Name: value'")
+        out[key.strip()] = value.strip()
+    return out
+
+
+@sec.cli.command(raw=True)
+def curl(url, method: str = "", header: list = None, data: str = "",
+         json_body: str = "", user: str = "", insecure: bool = False,
+         location: bool = False, include: bool = False, head: bool = False,
+         output: str = "", timeout: float = 10.0, fail: bool = False):
+    """发一个 HTTP 请求，把响应原样打出来。"""
+    verb = method.upper() or ("HEAD" if head else
+                              ("POST" if (data or json_body) else "GET"))
+    result = sec.http.request(
+        verb, url,
+        headers=_headers(header) or None,
+        json=json.loads(json_body) if json_body else None,
+        data=data or None,
+        verify=not insecure, allow_redirects=location, timeout=timeout)
+    if result.failed:
+        print(f"curl: {result.error}", file=sys.stderr)
+        return result
+    if include or head:
+        print(f"< HTTP {result.status_code} {result.raw.reason}")
+        for key, value in result.raw.headers.items():
+            print(f"< {key}: {value}")
+    if head:
+        return result
+    if output:
+        with open(output, "wb") as handle:
+            handle.write(result.content)
+    else:
+        sys.stdout.flush()          # 上面的头是 print()，正文是字节流
+        sys.stdout.buffer.write(result.content)
+        sys.stdout.buffer.flush()
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(sec.cli.run(default="curl"))
+```
+
+```
+$ python curl.py https://example.com
+$ python curl.py https://t/login --method POST --data 'user=a&pass=b'
+$ python curl.py https://t/ --header 'X-Forwarded-For: 127.0.0.1' --header 'A: 1'
+$ python curl.py https://t/ --insecure --include
+$ python curl.py https://t/big.bin --output big.bin
+```
+
+两个值得抄走的细节：`header: list = None` 会变成可重复开关；写字节前先
+`sys.stdout.flush()`——`print()` 和 `sys.stdout.buffer` 是两个缓冲，不 flush 的话
+正文会跑到响应头前面。
 
 ---
 

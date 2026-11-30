@@ -17,6 +17,25 @@ Arguments come from the signature: a type hint picks the argparse type, a
 default makes it optional, and a bool becomes a flag. Values are printed as a
 Result normally, or as JSON with --json, so a script can be piped into jq.
 
+A tool whose output is a byte stream instead of a Result (a curl-style
+client, a file dumper) asks for raw output and prints its own:
+
+    @sec.cli.command(raw=True)
+    def curl(url, header: list = None, include: bool = False):
+        \"\"\"Send one request, print what came back.\"\"\"
+        import sys                      # raw output writes bytes, not text
+        r = sec.http.request("GET", url, headers=header or None)
+        if include:
+            print(f"< HTTP {r.status_code}")
+        sys.stdout.flush()
+        sys.stdout.buffer.write(r.content)
+        return r                        # raw commands must return a Result
+
+    if __name__ == "__main__":
+        raise SystemExit(sec.cli.run(default="curl"))
+
+    $ python curl.py https://example.com --header 'A: 1' --header 'B: 2'
+
 Three things only: the decorator, run(), and the output. No plugin runtime,
 no config file, no command discovery - those belong to platforms, not here.
 """
@@ -34,6 +53,7 @@ from .result import Result, Status
 __all__ = ["command", "run", "commands"]
 
 _REGISTRY: Dict[str, Callable[..., Any]] = {}
+_RAW: set = set()      # commands that print their own output
 
 EXIT_CODES = {Status.OK: 0, Status.EMPTY: 1, Status.ERROR: 2}
 
@@ -47,6 +67,8 @@ def _annotation_type(param: inspect.Parameter) -> Optional[type]:
     if ann is bool:
         return bool
     text = str(ann).lower()
+    if "list" in text or "sequence" in text or "tuple" in text:
+        return list          # a repeatable flag
     if "int" in text:
         return int
     if "float" in text:
@@ -54,16 +76,22 @@ def _annotation_type(param: inspect.Parameter) -> Optional[type]:
     return str
 
 
-RESERVED = {"json", "command"}
+RESERVED = {"json", "command", "table", "help"}
+GLOBAL_FLAGS = {"--json", "--table", "--help", "-h"}
 
 
 def command(func: Optional[Callable[..., Any]] = None, *,
-            name: Optional[str] = None) -> Callable[..., Any]:
+            name: Optional[str] = None,
+            raw: bool = False) -> Callable[..., Any]:
     """Register a function as a CLI subcommand.
 
     Used bare (``@sec.cli.command``) or with a name
     (``@sec.cli.command(name="ports")``). The function's first line of
     docstring becomes the help text.
+
+    ``raw=True`` means the command prints its own output (a curl-style tool
+    that streams bytes, for example): run() then only turns the returned
+    Result into an exit code instead of rendering it.
     """
     def register(fn: Callable[..., Any]) -> Callable[..., Any]:
         for pname in inspect.signature(fn).parameters:
@@ -73,7 +101,12 @@ def command(func: Optional[Callable[..., Any]] = None, *,
                     f"by the CLI layer; rename it")
         if name in RESERVED:
             raise ValueError(f"{name!r} is reserved by the CLI layer")
-        _REGISTRY[name or fn.__name__] = fn
+        key = name or fn.__name__
+        _REGISTRY[key] = fn
+        # Registering the same name twice must not leave a stale raw flag.
+        _RAW.discard(key)
+        if raw:
+            _RAW.add(key)
         return fn
 
     if func is not None:
@@ -106,6 +139,23 @@ def _add_arguments(parser: argparse.ArgumentParser,
                 help=help_text)
             continue
 
+        if ptype is list:
+            # Repeat the flag once per value: --header a --header b.
+            # The function's own default decides what "not passed" means:
+            # None stays None, a list default is copied, and no default at
+            # all makes the flag required.
+            if default is inspect.Parameter.empty:
+                parser.add_argument(flag, action="append", required=True,
+                                    metavar="VALUE", help=help_text)
+            elif default is None:
+                parser.add_argument(flag, action="append", default=None,
+                                    metavar="VALUE", help=help_text)
+            else:
+                parser.add_argument(flag, action="append",
+                                    default=list(default),
+                                    metavar="VALUE", help=help_text)
+            continue
+
         required = default is inspect.Parameter.empty
         if required:
             parser.add_argument(pname, type=ptype or str, help=help_text)
@@ -126,12 +176,16 @@ def _print_result(result: Any, as_json: bool) -> int:
 
 
 def run(argv: Optional[List[str]] = None,
-        prog: Optional[str] = None) -> int:
+        prog: Optional[str] = None,
+        default: Optional[str] = None) -> int:
     """Parse sys.argv (or ``argv``), call one command, print the Result.
 
     Args:
         argv: argument list; None means sys.argv[1:].
         prog: program name shown in --help; None lets argparse guess.
+        default: command to use when the first argument is not a registered
+            name. A tool that *is* one command can then be run as
+            ``python curl.py https://x`` instead of ``python curl.py curl ...``.
 
     Returns:
         A process exit code: 0 for a Result with a hit, 1 for empty,
@@ -146,6 +200,17 @@ def run(argv: Optional[List[str]] = None,
               "@sec.cli.command", file=sys.stderr)
         return 2
 
+    args = list(sys.argv[1:] if argv is None else argv)
+    if default and default in _REGISTRY:
+        # A one-command tool: "tool.py https://x --include" and
+        # "tool.py --include https://x" both work. Skip leading global flags
+        # first so "--json some-command" still dispatches normally; an
+        # explicit registered command name is never overridden.
+        rest = list(args)
+        while rest and rest[0] in GLOBAL_FLAGS:
+            rest.pop(0)
+        if not rest or rest[0] not in _REGISTRY:
+            args.insert(0, default)
     parser = argparse.ArgumentParser(prog=prog or sys.argv[0])
     parser.add_argument("--json", action="store_true",
                         help="print the whole Result as JSON")
@@ -168,13 +233,23 @@ def run(argv: Optional[List[str]] = None,
                            help="print the rows as an aligned table")
         _add_arguments(child, fn)
 
-    args = parser.parse_args(argv)
-    fn = _REGISTRY[args._command]
-    values = {k: v for k, v in vars(args).items()
+    parsed = parser.parse_args(args)
+    fn = _REGISTRY[parsed._command]
+    values = {k: v for k, v in vars(parsed).items()
               if k not in ("_command", "json", "table")}
     result = fn(**values)
-    if getattr(args, "table", False) and hasattr(result, "table"):
+    if parsed._command in _RAW:
+        # The command already printed its output; only the exit code is ours.
+        # A raw command must return a Result: None means it forgot, and
+        # reporting success for that would hide a bug.
+        if result is None:
+            print(f"{parsed._command}: a raw command must return a Result",
+                  file=sys.stderr)
+            return 2
+        status = getattr(result, "status", Status.OK)
+        return EXIT_CODES.get(status, 0)
+    if getattr(parsed, "table", False) and hasattr(result, "table"):
         print(result.table())
         status = getattr(result, "status", Status.OK)
         return EXIT_CODES.get(status, 0)
-    return _print_result(result, getattr(args, "json", False))
+    return _print_result(result, getattr(parsed, "json", False))
