@@ -49,11 +49,6 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - name: show OIDC claims
-        run: |
-          URL="${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=pypi"
-          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "$URL" | jq -r .value)
-          echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq .
       - uses: actions/download-artifact@v4
         with:
           name: dist
