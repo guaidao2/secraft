@@ -12,7 +12,7 @@
 pip install secraft
 ```
 
-Python 3.9+。依赖只有 requests、paramiko、pymysql、psycopg2-binary、pymongo、
+Python 3.10+。依赖只有 requests、paramiko、pymysql、psycopg2-binary、pymongo、
 impacket、cryptoexp。不需要 nmap，不需要外部二进制，不需要 root。
 
 ```python

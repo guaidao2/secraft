@@ -15,7 +15,7 @@ how to chain them.
 pip install secraft
 ```
 
-Python 3.9+. The only dependencies are requests, paramiko, pymysql,
+Python 3.10+. The only dependencies are requests, paramiko, pymysql,
 psycopg2-binary, pymongo, impacket and cryptoexp. No nmap, no external
 binaries, no root.
 

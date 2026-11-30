@@ -30,7 +30,7 @@ if 22 in r.ports:
 pip install secraft
 ```
 
-Python 3.9+，Windows / Linux / macOS 都能跑。没有 extras：HTTP、DNS、
+Python 3.10+，Windows / Linux / macOS 都能跑。没有 extras：HTTP、DNS、
 端口扫描、SSH 检测、原始报文全在一个包里。
 
 ## 三十秒上手

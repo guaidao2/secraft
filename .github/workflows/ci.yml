@@ -14,10 +14,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.9 is not in the tool cache of ubuntu-latest (26.04), so it runs on
-        # 22.04; 3.12 runs on the newest image.
+        # The floor is 3.10: cryptoexp 0.2 (the RSA audit backend) requires it.
         include:
-          - { os: ubuntu-22.04, python-version: "3.9" }
+          - { os: ubuntu-22.04, python-version: "3.10" }
           - { os: ubuntu-latest, python-version: "3.12" }
     steps:
       - uses: actions/checkout@v4

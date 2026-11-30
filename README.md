@@ -32,7 +32,7 @@ Use it only on hosts you own or are authorized to test.
 pip install secraft
 ```
 
-Python 3.9+. Works on Windows, Linux and macOS. There are no extras: HTTP, DNS,
+Python 3.10+. Works on Windows, Linux and macOS. There are no extras: HTTP, DNS,
 port scanning, SSH checks and raw packets all ship in the one package.
 
 ## 30 seconds
