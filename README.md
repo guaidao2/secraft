@@ -104,6 +104,7 @@ r.ports      # open ports
 | `sec.dns` | Hand-built DNS queries and zone-transfer (AXFR) detection |
 | `sec.subdomain` | Subdomain brute force, with wildcard detection |
 | `sec.ssh` / `sec.ftp` / `sec.smtp` / `sec.pop3` / `sec.imap` / `sec.telnet` / `sec.redis` / `sec.mysql` / `sec.postgres` / `sec.mongodb` / `sec.smb` / `sec.ldap` / `sec.mssql` / `sec.http_basic` / `sec.http_form` | Credential checks; can also be reached through `sec.brute.run("ssh", ...)`. Each accepts a list of hosts and returns a Batch |
+| `sec.shell` | Use a credential: SSH sessions with `run`/`shell`, MySQL/PostgreSQL sessions with `query`/`shell` |
 | `sec.crypto` | RSA public-key weakness audit (small modulus, Wiener, shared primes, ...), powered by cryptoexp |
 | `sec.jwt` | Decode, forge `alg=none`, sign and crack HMAC secrets |
 | `sec.csrf` | Turn a captured request into an auto-submitting HTML form |

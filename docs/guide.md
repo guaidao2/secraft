@@ -339,7 +339,47 @@ Every protocol accepts `user`, `password`, `passwords`, `wordlist`, `port`,
 
 ---
 
-## 8. Crypto and tokens
+## 8. Use the credentials, not just check them
+
+`sec.ssh` answers "does this work"; `sec.shell` answers "now run something".
+
+```python
+with sec.shell.ssh("10.0.0.5", user="root", password="toor") as s:
+    print(s.run("id").data["stdout"])
+    s.run_many(["whoami", "uname -a"])
+    s.shell()        # interactive: one command per line, exit/quit/Ctrl-D
+```
+
+```python
+with sec.shell.mysql("10.0.0.6", user="root", password="root") as q:
+    q.query("select user()").data          # {"columns", "rows", "rowcount", ...}
+    q.tables()
+    q.shell()        # interactive SQL, one statement per line
+```
+
+Many hosts give a `Shells` container whose batch helpers return a `Batch`:
+
+```python
+shells = sec.shell.ssh(["10.0.0.5", "10.0.0.6"], user="root", wordlist="pass.txt")
+```
+
+`sec.shell.postgres()` is the same shape as `mysql()`.
+
+Data shapes, the same for every dialect:
+
+| call | `r.data` |
+| --- | --- |
+| `s.run(command)` | `{"command", "stdout", "stderr", "exit_code", "host", "user"}` |
+| `s.run_many([...])` | `{"host", "user", "rows": [{"command", "stdout", "exit_code", ...}]}` |
+| `q.query(sql)` | `{"statement", "columns", "rows", "rowcount", "host", "user", "database", "dialect"}` |
+| `q.query_many([...])` | `{"host", "user", "rows": [{"statement", "columns", "rows", ...}]}` |
+
+A command that runs but exits non-zero is `empty` (`r.ok` is False, `r.data`
+still holds the output); a session that cannot connect carries `.failed` and
+`.error` on the session object, and every call on it returns a failed Result
+with that same reason.
+
+## 9. Crypto and tokens
 
 ```python
 sec.crypto.audit_key(source, effort="normal")   # RSA weakness audit
@@ -351,7 +391,7 @@ sec.jwt.sign({"sub": "admin"}, "secret")         # HS256/384/512
 
 ---
 
-## 9. Utilities
+## 10. Utilities
 
 ```python
 sec.codec.urle("a b")               # URL encode (urld decodes)
@@ -367,7 +407,7 @@ is one item (never split into characters).
 
 ---
 
-## 10. A script is also a command
+## 11. A script is also a command
 
 ```python
 # tool.py
@@ -486,7 +526,7 @@ of the headers.
 
 ---
 
-## 11. Recipes
+## 12. Recipes
 
 **A subnet sweep**
 
@@ -545,7 +585,7 @@ print(sec.report())
 
 ---
 
-## 12. Limits worth knowing before you trust a result
+## 13. Limits worth knowing before you trust a result
 
 - SYN scan needs Linux + root; elsewhere it falls back to a connect scan.
 - Banners are self-reported and can be fake; fingerprint parsing only knows
@@ -567,7 +607,7 @@ Only use these functions against systems you own or are authorised to test.
 
 ---
 
-## 13. Where things live
+## 14. Where things live
 
 ```
 sec.portscan / synscan / banner / ping / fingerprint / tcp / udp
@@ -575,6 +615,7 @@ sec.dns.* / subdomain
 sec.http / sec.web.{session,diff,fuzz,poc} / sec.serve / sec.raw
 sec.{ssh,ftp,smtp,pop3,imap,telnet,redis,mysql,postgres,mongodb,smb,ldap,mssql,http_basic,http_form}
 sec.brute.{run,supported}
+sec.shell.ssh / sec.shell.mysql / sec.shell.postgres
 sec.crypto / sec.jwt / sec.codec / sec.text / sec.wordlist
 sec.log / sec.report / sec.records / sec.clear_log
 sec.Batch / sec.Result / sec.Status

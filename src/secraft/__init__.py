@@ -35,15 +35,17 @@ from .recon import dns, subdomain
 from .result import Result, Status
 from . import cli, jwt
 from .util import codec, text, wordlist
+from . import shell
 from .web import csrf, fuzz, http, raw, serve
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 __all__ = [
     "Result", "Status", "Batch",
     "portscan", "synscan", "banner", "ping", "fingerprint", "identify",
     "parse_ports",
     "http", "raw", "fuzz", "csrf", "serve",
+    "shell",
     "tcp", "udp", "TCP", "UDP",
     "dns", "subdomain",
     "brute", "ssh", "ftp", "smtp", "pop3", "imap", "telnet", "redis",

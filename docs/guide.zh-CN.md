@@ -306,7 +306,45 @@ sec.brute.supported()   # run() 认的名字
 
 ---
 
-## 8. 加密与令牌
+## 8. 用凭据做事，而不只是验证
+
+`sec.ssh` 回答"这密码对不对"，`sec.shell` 回答"对，然后跑点什么"。
+
+```python
+with sec.shell.ssh("10.0.0.5", user="root", password="toor") as s:
+    print(s.run("id").data["stdout"])
+    s.run_many(["whoami", "uname -a"])
+    s.shell()        # 交互：一行一条命令，exit/quit/Ctrl-D 退出
+```
+
+```python
+with sec.shell.mysql("10.0.0.6", user="root", password="root") as q:
+    q.query("select user()").data          # {"columns", "rows", "rowcount", ...}
+    q.tables()
+    q.shell()        # 交互 SQL，一行一条语句
+```
+
+多主机拿到 `Shells` 容器，批量方法返回 `Batch`：
+
+```python
+shells = sec.shell.ssh(["10.0.0.5", "10.0.0.6"], user="root", wordlist="pass.txt")
+```
+
+`sec.shell.postgres()` 和 `mysql()` 形状相同。
+
+数据形状，两种方言一致：
+
+| 调用 | `r.data` |
+| --- | --- |
+| `s.run(command)` | `{"command", "stdout", "stderr", "exit_code", "host", "user"}` |
+| `s.run_many([...])` | `{"host", "user", "rows": [{"command", "stdout", "exit_code", ...}]}` |
+| `q.query(sql)` | `{"statement", "columns", "rows", "rowcount", "host", "user", "database", "dialect"}` |
+| `q.query_many([...])` | `{"host", "user", "rows": [{"statement", "columns", "rows", ...}]}` |
+
+命令跑起来但退出码非零是 `empty`（`r.ok` 为假，`r.data` 里仍有输出）；连不上时
+会话对象上有 `.failed`/`.error`，之后每次调用都返回同一个原因的失败 Result。
+
+## 9. 加密与令牌
 
 ```python
 sec.crypto.audit_key(source, effort="normal")   # RSA 脆弱性审计
@@ -318,7 +356,7 @@ sec.jwt.sign({"sub": "admin"}, "secret")         # HS256/384/512
 
 ---
 
-## 9. 工具
+## 10. 工具
 
 ```python
 sec.codec.urle("a b")               # URL 编码（urld 解码）
@@ -333,7 +371,7 @@ sec.log / sec.report / sec.records  # 调用台账与 Markdown 报告
 
 ---
 
-## 10. 脚本同时是一个命令
+## 11. 脚本同时是一个命令
 
 ```python
 # tool.py
@@ -448,7 +486,7 @@ $ python curl.py https://t/big.bin --output big.bin
 
 ---
 
-## 11. 配方
+## 12. 配方
 
 **扫一个网段**
 
@@ -507,7 +545,7 @@ print(sec.report())
 
 ---
 
-## 12. 用之前该知道的限制
+## 13. 用之前该知道的限制
 
 - SYN 扫描需要 Linux + root，其它环境退回连接扫描。
 - banner 是服务自报的，可以是假的；指纹只能识别规则表里有的形状。
@@ -524,7 +562,7 @@ print(sec.report())
 
 ---
 
-## 13. 功能在哪
+## 14. 功能在哪
 
 ```
 sec.portscan / synscan / banner / ping / fingerprint / tcp / udp
@@ -532,6 +570,7 @@ sec.dns.* / subdomain
 sec.http / sec.web.{session,diff,fuzz,poc} / sec.serve / sec.raw
 sec.{ssh,ftp,smtp,pop3,imap,telnet,redis,mysql,postgres,mongodb,smb,ldap,mssql,http_basic,http_form}
 sec.brute.{run,supported}
+sec.shell.ssh / sec.shell.mysql / sec.shell.postgres
 sec.crypto / sec.jwt / sec.codec / sec.text / sec.wordlist
 sec.log / sec.report / sec.records / sec.clear_log
 sec.Batch / sec.Result / sec.Status

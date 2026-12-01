@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "secraft"
-version = "0.1.1"
+version = "0.1.2"
 description = "secraft simplifies the security workflow: port scans, banners, web probing, DNS recon and credential checks as single function calls"
 readme = "README.md"
 requires-python = ">=3.10"

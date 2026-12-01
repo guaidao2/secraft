@@ -172,14 +172,18 @@ class Batch:
     # ---------------------------------------------------------------- display
     def summary(self) -> str:
         counts = self.counts
-        return (f"{len(self.items)} target(s): {counts[Status.OK]} with a result, "
-                f"{counts[Status.EMPTY]} empty, {counts[Status.ERROR]} failed")
+        text = (f"{len(self.items)} target(s): {counts[Status.OK]} with a "
+                f"result, {counts[Status.EMPTY]} empty, "
+                f"{counts[Status.ERROR]} failed")
+        if self.partial:
+            # A mixed batch still reports status ok, so say it out loud.
+            text += " (partial: the targets did not all end the same way)"
+        return text
 
     def render(self, limit: int = 20) -> str:
         head = f"── {self.action} batch ({len(self.items)} targets)"
+        # summary() already says "(partial: ...)", so no extra line here.
         lines = [head, " " + self.summary()]
-        if self.partial:
-            lines.append(" partial: targets did not all end the same way")
         open_ports = self.open_ports
         for item in self.items[:limit]:
             host = _host_of(item)
@@ -434,12 +438,19 @@ def multi_target(func):
     return wrapper
 
 
-def record(batch: Batch, params: Optional[dict] = None) -> Batch:
-    """Put every item and one summary record into the ledger."""
+def record(batch: Batch, params: Optional[dict] = None,
+           emit_items: bool = True) -> Batch:
+    """Put the batch in the ledger: every item plus one summary record.
+
+    ``emit_items=False`` is for callers whose items already recorded
+    themselves (a session's ``run`` emits its own Result, for example);
+    then only the summary is added, so nothing is double-counted.
+    """
     if params:
         batch.params.update(params)
-    for item in batch.items:
-        emit(item)
+    if emit_items:
+        for item in batch.items:
+            emit(item)
     emit(_summary_result(batch, params))
     return batch
 

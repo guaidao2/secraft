@@ -100,6 +100,7 @@ r.ports      # 开放端口
 | `sec.dns` | 自己拼报文的 DNS 查询 + 域传送（AXFR）检测 |
 | `sec.subdomain` | 子域名爆破，带泛解析识别 |
 | `sec.ssh` / `sec.ftp` / `sec.smtp` / `sec.pop3` / `sec.imap` / `sec.telnet` / `sec.redis` / `sec.mysql` / `sec.postgres` / `sec.mongodb` / `sec.smb` / `sec.ldap` / `sec.mssql` / `sec.http_basic` / `sec.http_form` | 弱口令检测，也可以统一走 `sec.brute.run("ssh", ...)`；每个都接受主机列表，返回 Batch |
+| `sec.shell` | 用凭据做事：SSH 会话 `run`/`shell`，MySQL/PostgreSQL 会话 `query`/`shell` |
 | `sec.crypto` | RSA 公钥脆弱性审计（小模数、Wiener、共享素因子……），基于 cryptoexp |
 | `sec.jwt` | 解析、伪造 `alg=none`、签名、爆破 HMAC 密钥 |
 | `sec.csrf` | 把抓到的请求变成自动提交的 HTML 表单 |
